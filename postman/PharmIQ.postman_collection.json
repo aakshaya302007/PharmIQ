@@ -1,0 +1,156 @@
+{
+  "info": {
+    "name": "PharmIQ Supply Intelligence API",
+    "description": "REST API collection for PharmIQ simulated medicine supply intelligence platform.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8080" },
+    { "key": "sessionToken", "value": "" },
+    { "key": "proposalId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/health" }
+    },
+    {
+      "name": "Create Anonymous Demo Session",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "pm.collectionVariables.set('sessionToken', json.session_token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"dataset_mode\": \"standard\"}" },
+        "url": "{{baseUrl}}/api/sessions"
+      }
+    },
+    {
+      "name": "Get Dashboard Overview",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "X-Session-Token", "value": "{{sessionToken}}" }],
+        "url": "{{baseUrl}}/api/dashboard"
+      }
+    },
+    {
+      "name": "List Medicine Inventory",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "X-Session-Token", "value": "{{sessionToken}}" }],
+        "url": "{{baseUrl}}/api/inventory?page=1&page_size=20"
+      }
+    },
+    {
+      "name": "Get Stockout Predictions (14d)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "X-Session-Token", "value": "{{sessionToken}}" }],
+        "url": "{{baseUrl}}/api/stockouts?horizon=14"
+      }
+    },
+    {
+      "name": "Get Expiry Intelligence",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "X-Session-Token", "value": "{{sessionToken}}" }],
+        "url": "{{baseUrl}}/api/expiry?window_days=45"
+      }
+    },
+    {
+      "name": "List Redistribution Proposals",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const items = pm.response.json().items || [];",
+              "if (items.length > 0) pm.collectionVariables.set('proposalId', items[0].id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "X-Session-Token", "value": "{{sessionToken}}" }],
+        "url": "{{baseUrl}}/api/redistribution"
+      }
+    },
+    {
+      "name": "Approve & Reserve Transfer",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Session-Token", "value": "{{sessionToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"confirm\": true}" },
+        "url": "{{baseUrl}}/api/redistribution/{{proposalId}}/approve"
+      }
+    },
+    {
+      "name": "Get Procurement Plan",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "X-Session-Token", "value": "{{sessionToken}}" }],
+        "url": "{{baseUrl}}/api/procurement"
+      }
+    },
+    {
+      "name": "Query AI Assistant",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Session-Token", "value": "{{sessionToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"question\": \"Which medicines are likely to run out this week?\"}" },
+        "url": "{{baseUrl}}/api/assistant/query"
+      }
+    },
+    {
+      "name": "Get Analytics Report",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "X-Session-Token", "value": "{{sessionToken}}" }],
+        "url": "{{baseUrl}}/api/analytics"
+      }
+    },
+    {
+      "name": "Apply Scenario Simulation",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Session-Token", "value": "{{sessionToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"scenario_type\": \"demand_increase\", \"demand_multiplier\": 1.5, \"horizon_days\": 14}"
+        },
+        "url": "{{baseUrl}}/api/scenarios/apply"
+      }
+    },
+    {
+      "name": "Reset Demo Session",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Session-Token", "value": "{{sessionToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{}" },
+        "url": "{{baseUrl}}/api/sessions/reset"
+      }
+    }
+  ]
+}
