@@ -40,9 +40,9 @@ flowchart LR
 - **Frontend:** React 18, Vite, Tailwind CSS, Radix UI (shadcn/ui primitives), Lucide React, React Router, Recharts
 - **Backend:** Python, FastAPI, Uvicorn, Pydantic v2, scikit-learn, Pandas, NumPy
 - **Database:** Supabase PostgreSQL (`psycopg`), SQLite WAL fallback for local/offline operation
-- **AI:** Google Gemini (`google-genai`) + Deterministic Supply-Chain Fallback Engine
+- **AI (Google Integration):** Google Gemini API (`google-genai`) + Deterministic Supply-Chain Fallback Engine
 - **Testing & Quality:** Pytest, pytest-cov, Vitest, React Testing Library, Playwright, axe-core, Ruff, ESLint, Prettier, pip-audit, npm audit
-- **Deployment:** Docker, Render, Google Cloud Run, GitHub Actions
+- **Deployment:** Docker, Render, GitHub Actions
 
 ---
 
@@ -96,11 +96,11 @@ npm run e2e --prefix frontend
 
 ## Cloud Configuration & Deployment
 
-### Configuring Gemini API
-Set in `.env` (or Google Secret Manager in production):
+### Configuring Google Gemini API
+Set in `.env` (locally) or Render Environment Variables (production):
 ```powershell
 $env:GEMINI_API_KEY = "<your-gemini-api-key>"
-$env:GEMINI_MODEL = "gemini-2.5-flash"
+$env:GEMINI_MODEL = "gemini-3.5-flash-lite"
 ```
 
 ### Configuring Supabase PostgreSQL
@@ -108,7 +108,10 @@ $env:GEMINI_MODEL = "gemini-2.5-flash"
 2. Set `DATABASE_URL` (PostgreSQL connection URI) in `.env` or your cloud secret store.
    - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are **not required** when `DATABASE_URL` is configured (PharmIQ uses direct PostgreSQL via `psycopg`, so privileged service-role keys are unnecessary).
 
-### Deploying to Render (Single Public URL via Docker)
+### Primary Deployment: Render (Single Public URL via Docker)
+- **Deployment Status / Live Demo URL:** Pending deployment on Render.
+- **Compatibility:** Root `Dockerfile` binds `0.0.0.0:${PORT:-8080}`, serves the built React SPA and FastAPI `/api/*` under a single public origin, and includes optional container portability for other Docker hosts.
+
 1. Push the `main` branch to GitHub (`.env` and local `*.db` files are excluded via `.gitignore` and `.dockerignore`).
 2. Create a **New Web Service** on Render linked to your GitHub repository:
    - **Environment / Language:** `Docker`
@@ -126,21 +129,6 @@ $env:GEMINI_MODEL = "gemini-2.5-flash"
    - `GEMINI_API_KEY=<your-gemini-api-key>`
    - `GEMINI_MODEL=gemini-3.5-flash-lite`
    - `CORS_ORIGINS=https://<your-render-service>.onrender.com` *(Render's `RENDER_EXTERNAL_URL` is also auto-included)*
-
-### Deploying to Google Cloud Run
-```powershell
-# Build & push container image (Cloud Build)
-gcloud builds submit --tag gcr.io/YOUR_PROJECT_ID/pharmiq .
-
-# Deploy to Cloud Run (bind 0.0.0.0:$PORT, inject secrets via Secret Manager)
-gcloud run deploy pharmiq `
-  --image gcr.io/YOUR_PROJECT_ID/pharmiq `
-  --platform managed `
-  --region us-central1 `
-  --allow-unauthenticated `
-  --set-env-vars "APP_ENV=production,LOG_LEVEL=INFO" `
-  --set-secrets "SESSION_SECRET=pharmiq-session-secret:latest,DATABASE_URL=pharmiq-database-url:latest,GEMINI_API_KEY=pharmiq-gemini-key:latest"
-```
 
 ---
 
@@ -174,4 +162,4 @@ Available directly in the **Scenario Simulator** (`Official Validation Scenario 
 
 ## Known Limitations
 - Simulated demand uses seeded synthetic patterns rather than live EHR/ERP feeds.
-- Local SQLite persistence is intended for single-machine local demos; multi-instance Cloud Run deployments require `DATABASE_URL` (PostgreSQL).
+- Local SQLite persistence is intended for single-machine local demos; production cloud deployments (such as Render) should set `DATABASE_URL` (Supabase PostgreSQL).
