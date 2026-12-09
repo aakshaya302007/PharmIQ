@@ -35,7 +35,12 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { api } from '../services/api';
+import {
+  api,
+  clearStoredActiveConversation,
+  getStoredActiveConversation,
+  setStoredActiveConversation,
+} from '../services/api';
 import { useSession } from '../hooks/useSession';
 import { StatusBadge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
@@ -122,7 +127,10 @@ export function AssistantPage() {
     loading: sessionLoading,
   } = useSession();
 
-  const [conversationId, setConversationId] = useState('default');
+  const activeSessionId = session?.session_id || '';
+  const [conversationId, setConversationId] = useState(
+    () => getStoredActiveConversation(activeSessionId) || 'default'
+  );
   const [conversations, setConversations] = useState([]);
   const [historyOpen, setHistoryOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
@@ -148,10 +156,23 @@ export function AssistantPage() {
   const scrollPaneRef = useRef(null);
   const threadEndRef = useRef(null);
   const stickToBottomRef = useRef(true);
+  const explicitNewConvIdRef = useRef('');
+  const lastSessionIdRef = useRef(activeSessionId);
+  const isSendingRef = useRef(false);
 
   useEffect(() => {
     setLocalFacility(selectedFacility);
   }, [selectedFacility]);
+
+  useEffect(() => {
+    if (!activeSessionId) return;
+    if (lastSessionIdRef.current !== activeSessionId) {
+      lastSessionIdRef.current = activeSessionId;
+      const saved = getStoredActiveConversation(activeSessionId) || 'default';
+      explicitNewConvIdRef.current = '';
+      setConversationId(saved);
+    }
+  }, [activeSessionId]);
 
   const refreshConversationsList = useCallback(async () => {
     try {
@@ -162,26 +183,74 @@ export function AssistantPage() {
     }
   }, []);
 
-  const loadWorkspace = useCallback(async () => {
-    try {
-      const [insRes, histRes, convRes] = await Promise.all([
-        api.getAssistantInsights(localFacility),
-        api.getAssistantHistory(conversationId),
-        api.getAssistantConversations(),
-      ]);
-      setInsights(insRes);
-      setConversations(convRes?.conversations || []);
-      setMessages(histRes?.messages || []);
-    } catch {
-      // Non-blocking initial load
+  useEffect(() => {
+    if (sessionLoading || !activeSessionId) return;
+    let cancelled = false;
+    api
+      .getAssistantInsights(localFacility)
+      .then((insRes) => {
+        if (!cancelled) setInsights(insRes);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSessionId, localFacility, refreshTick, sessionLoading]);
+
+  const loadConversationState = useCallback(async () => {
+    if (!activeSessionId) return;
+    const savedConvId = getStoredActiveConversation(activeSessionId);
+    const targetConvId = savedConvId || conversationId || 'default';
+    if (explicitNewConvIdRef.current && explicitNewConvIdRef.current === targetConvId) {
+      refreshConversationsList();
+      return;
     }
-  }, [localFacility, conversationId]);
+
+    const [histSettled, convSettled] = await Promise.allSettled([
+      api.getAssistantHistory(targetConvId),
+      api.getAssistantConversations(),
+    ]);
+
+    const convList =
+      convSettled.status === 'fulfilled' ? convSettled.value?.conversations || [] : null;
+    if (convList !== null) {
+      setConversations(convList);
+    }
+
+    let nextMessages =
+      histSettled.status === 'fulfilled' ? histSettled.value?.messages || [] : null;
+
+    // If active thread has no messages yet (e.g., returned after navigating/reopening with non-'default' thread),
+    // automatically restore the most recent saved conversation in this session.
+    if (
+      (!nextMessages || nextMessages.length === 0) &&
+      convList &&
+      convList.length > 0 &&
+      targetConvId === 'default'
+    ) {
+      const latestCid = convList[0].conversation_id;
+      try {
+        const latestHist = await api.getAssistantHistory(latestCid);
+        nextMessages = latestHist?.messages || [];
+        setStoredActiveConversation(activeSessionId, latestCid);
+        setConversationId(latestCid);
+      } catch {
+        // Keep current view if history lookup fails transiently
+      }
+    }
+
+    if (nextMessages !== null && !isSendingRef.current) {
+      setMessages(nextMessages);
+    } else if (histSettled.status === 'rejected' && !isSendingRef.current) {
+      setError((prev) => prev || 'Unable to load conversation history.');
+    }
+  }, [activeSessionId, conversationId, refreshConversationsList]);
 
   useEffect(() => {
-    if (!sessionLoading) {
-      loadWorkspace();
+    if (!sessionLoading && activeSessionId) {
+      loadConversationState();
     }
-  }, [loadWorkspace, refreshTick, sessionLoading]);
+  }, [loadConversationState, refreshTick, sessionLoading, activeSessionId]);
 
   const handleScroll = () => {
     const el = scrollPaneRef.current;
@@ -213,6 +282,7 @@ export function AssistantPage() {
     setShowPromptsBar(false);
     stickToBottomRef.current = true;
 
+    const tempUserId = `u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     if (regenerate) {
       setMessages((prev) => {
         if (prev.length > 0 && prev[prev.length - 1].role === 'assistant') {
@@ -221,10 +291,11 @@ export function AssistantPage() {
         return prev;
       });
     } else {
-      setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: 'user', text: q }]);
+      setMessages((prev) => [...prev, { id: tempUserId, role: 'user', text: q }]);
       setQuestion('');
     }
     setLoading(true);
+    isSendingRef.current = true;
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -240,7 +311,19 @@ export function AssistantPage() {
         },
         controller.signal
       );
-      setMessages((prev) => [...prev, { id: `a-${Date.now()}`, role: 'assistant', payload: res }]);
+      const savedAsstId = res?.message_id || `a-${Date.now()}`;
+      const savedUserId = res?.user_message_id || tempUserId;
+      explicitNewConvIdRef.current = '';
+      if (activeSessionId && res?.user_message_id) {
+        setStoredActiveConversation(activeSessionId, res.conversation_id || conversationId);
+      }
+      setMessages((prev) => {
+        const next = prev.map((m) => (m.id === tempUserId ? { ...m, id: savedUserId } : m));
+        if (next.some((m) => m.id === savedAsstId)) {
+          return next;
+        }
+        return [...next, { id: savedAsstId, role: 'assistant', payload: res }];
+      });
       refreshConversationsList();
       api
         .getAssistantInsights(localFacility)
@@ -254,6 +337,7 @@ export function AssistantPage() {
       }
     } finally {
       abortRef.current = null;
+      isSendingRef.current = false;
       setLoading(false);
     }
   };
@@ -269,6 +353,8 @@ export function AssistantPage() {
   const handleNewConversation = async () => {
     if (abortRef.current) abortRef.current.abort();
     const nextId = `conv-${Date.now().toString(36)}`;
+    explicitNewConvIdRef.current = nextId;
+    clearStoredActiveConversation(activeSessionId);
     setConversationId(nextId);
     setMessages([]);
     setError('');
@@ -283,6 +369,8 @@ export function AssistantPage() {
 
   const handleSelectConversation = async (cid) => {
     if (abortRef.current) abortRef.current.abort();
+    explicitNewConvIdRef.current = '';
+    setStoredActiveConversation(activeSessionId, cid);
     setConversationId(cid);
     setError('');
     setEditingConvId(null);
@@ -291,7 +379,7 @@ export function AssistantPage() {
       const histRes = await api.getAssistantHistory(cid);
       setMessages(histRes?.messages || []);
     } catch {
-      setMessages([]);
+      setError('Unable to load selected conversation history.');
     }
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
       setHistoryOpen(false);

@@ -1,9 +1,22 @@
 const TOKEN_STORAGE_KEY = 'pharmiq_session_token';
 const MODE_STORAGE_KEY = 'pharmiq_dataset_mode';
+const ACTIVE_CONV_PREFIX = 'pharmiq_active_conv:';
+
+function getSessionIdFromToken(token = '') {
+  if (!token || !token.includes('.')) return '';
+  return token.split('.')[0] || '';
+}
 
 export function getStoredSessionToken() {
   try {
-    return window.sessionStorage.getItem(TOKEN_STORAGE_KEY) || '';
+    const persistent = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (persistent) return persistent;
+    const legacy = window.sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    if (legacy) {
+      window.localStorage.setItem(TOKEN_STORAGE_KEY, legacy);
+      return legacy;
+    }
+    return '';
   } catch {
     return '';
   }
@@ -11,11 +24,41 @@ export function getStoredSessionToken() {
 
 export function setStoredSessionToken(token, datasetMode = 'standard') {
   try {
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    window.localStorage.setItem(MODE_STORAGE_KEY, datasetMode);
     window.sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
     window.sessionStorage.setItem(MODE_STORAGE_KEY, datasetMode);
   } catch {
     // Ignore storage quota errors
   }
+}
+
+export function getStoredActiveConversation(sessionId = '') {
+  const sid = sessionId || getSessionIdFromToken(getStoredSessionToken());
+  if (!sid) return '';
+  try {
+    return window.localStorage.getItem(`${ACTIVE_CONV_PREFIX}${sid}`) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setStoredActiveConversation(sessionId = '', conversationId = '') {
+  const sid = sessionId || getSessionIdFromToken(getStoredSessionToken());
+  if (!sid) return;
+  try {
+    if (conversationId) {
+      window.localStorage.setItem(`${ACTIVE_CONV_PREFIX}${sid}`, conversationId);
+    } else {
+      window.localStorage.removeItem(`${ACTIVE_CONV_PREFIX}${sid}`);
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearStoredActiveConversation(sessionId = '') {
+  setStoredActiveConversation(sessionId, '');
 }
 
 export class ApiError extends Error {
@@ -100,8 +143,20 @@ export async function ensureSession() {
   }
   try {
     return await request('/api/sessions/current', { method: 'GET' }, true);
-  } catch {
-    return createSession('standard');
+  } catch (err) {
+    if (err?.status === 401 || err?.status === 404) {
+      return createSession('standard');
+    }
+    // Retry once on transient network / 5xx cold-start errors without discarding the valid session token
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    try {
+      return await request('/api/sessions/current', { method: 'GET' }, true);
+    } catch (retryErr) {
+      if (retryErr?.status === 401 || retryErr?.status === 404) {
+        return createSession('standard');
+      }
+      throw retryErr;
+    }
   }
 }
 
@@ -116,11 +171,14 @@ function toQuery(params = {}) {
 export const api = {
   getHealth: () => request('/api/health', { method: 'GET' }, false),
   getCurrentSession: () => request('/api/sessions/current', { method: 'GET' }),
-  resetSession: (datasetMode = null) =>
-    request('/api/sessions/reset', {
+  resetSession: async (datasetMode = null) => {
+    const res = await request('/api/sessions/reset', {
       method: 'POST',
       body: JSON.stringify(datasetMode ? { dataset_mode: datasetMode } : {}),
-    }),
+    });
+    clearStoredActiveConversation(res?.session_id);
+    return res;
+  },
   getFacilities: () => request('/api/facilities', { method: 'GET' }),
   getSuppliers: () => request('/api/suppliers', { method: 'GET' }),
   getMedicinesMaster: () => request('/api/medicines', { method: 'GET' }),

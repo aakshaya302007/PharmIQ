@@ -437,3 +437,98 @@ def test_session_cache_eviction_preserves_db_session(client: TestClient) -> None
     assert dash_res.status_code == 200
 
 
+def test_ai_history_chronological_order_fallback_gemini_and_cross_session_isolation(
+    client: TestClient, monkeypatch
+) -> None:
+    """Verify both Gemini and deterministic responses persist chronologically with no duplicates or cross-session leaks."""
+    from types import SimpleNamespace
+
+    from app.config import get_settings
+    from app.services import ai_service
+    from google import genai
+
+    s1 = client.post("/api/sessions", json={}).json()
+    h1 = {"X-Session-Token": s1["session_token"]}
+    s2 = client.post("/api/sessions", json={}).json()
+    h2 = {"X-Session-Token": s2["session_token"]}
+
+    conv_id = "conv-chron-check"
+
+    # Turn 1: deterministic fallback (no GEMINI_API_KEY)
+    r1 = client.post(
+        "/api/assistant/query",
+        json={"question": "How much Oxytocin is available across all facilities?", "conversation_id": conv_id},
+        headers=h1,
+    )
+    assert r1.status_code == 200
+    b1 = r1.json()
+    assert b1["is_gemini"] is False
+    assert b1["user_message_id"].startswith("MSG-")
+    assert b1["message_id"].startswith("MSG-")
+
+    # Turn 2: simulated live Gemini response preserving follow-up context
+    class FakeModels:
+        def generate_content(self, **_kwargs):
+            return SimpleNamespace(
+                function_calls=[],
+                text=(
+                    '{"heading":"Oxytocin Lowest Facility","response_type":"concise",'
+                    '"direct_answer":"Metro General Hospital (FAC-01) has the lowest usable Oxytocin stock at 57 ampoules.",'
+                    '"risk_summary":"High risk","recommended_action":"Transfer from Lakeside.",'
+                    '"expected_simulated_impact":"Extends coverage."}'
+                ),
+            )
+
+    class FakeClient:
+        def __init__(self, **_kwargs):
+            self.models = FakeModels()
+
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy-gemini-key-for-persistence-test")
+    get_settings.cache_clear()
+    monkeypatch.setattr(genai, "Client", FakeClient)
+
+    r2 = client.post(
+        "/api/assistant/query",
+        json={"question": "Which facility has the lowest usable stock?", "conversation_id": conv_id},
+        headers=h1,
+    )
+    assert r2.status_code == 200
+    b2 = r2.json()
+    assert b2["is_gemini"] is True
+
+    # Retrieve history: strict chronological order (U1, A1, U2, A2), no duplicates
+    hist = client.get(f"/api/assistant/history?conversation_id={conv_id}", headers=h1).json()["messages"]
+    assert [(m["role"], m["text"]) for m in hist] == [
+        ("user", "How much Oxytocin is available across all facilities?"),
+        ("assistant", b1["direct_answer"]),
+        ("user", "Which facility has the lowest usable stock?"),
+        ("assistant", b2["direct_answer"]),
+    ]
+    assert [m["id"] for m in hist] == [
+        b1["user_message_id"],
+        b1["message_id"],
+        b2["user_message_id"],
+        b2["message_id"],
+    ]
+    assert hist[0]["created_at"] < hist[1]["created_at"] < hist[2]["created_at"] < hist[3]["created_at"]
+
+    convs1 = client.get("/api/assistant/conversations", headers=h1).json()["conversations"]
+    assert len(convs1) == 1 and convs1[0]["message_count"] == 4
+
+    # Cross-session isolation: Session 2 sees empty history and empty conversations
+    assert client.get(f"/api/assistant/history?conversation_id={conv_id}", headers=h2).json()["messages"] == []
+    assert client.get("/api/assistant/conversations", headers=h2).json()["conversations"] == []
+    assert (
+        client.patch(
+            f"/api/assistant/conversations/{conv_id}",
+            json={"title": "Leak Attempt"},
+            headers=h2,
+        ).status_code
+        == 404
+    )
+
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    get_settings.cache_clear()
+    _ = ai_service
+
+

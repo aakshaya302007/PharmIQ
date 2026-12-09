@@ -198,16 +198,39 @@ test.describe('PharmIQ End-to-End, Data Entry, Guided Demo & Accessibility Suite
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
-    // 6. Procurement Planning (INR + Review Procurement centered modal)
+    // 6. Procurement Planning (Tabs, Dynamic PO Tracking Summary Cards & Review Procurement modal)
     await page.getByRole('link', { name: 'Procurement Planning' }).click();
     await expect(page.getByRole('heading', { name: 'Procurement Planning' })).toBeVisible();
     await expect(page.getByRole('status')).toHaveCount(0, { timeout: 15000 });
+    await expect(page.getByRole('tab', { name: /Procurement Recommendations/i })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    await expect(page.getByText('Total Incoming Orders')).toBeVisible();
+    await expect(page.getByText('Confirmed Orders')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Delayed Orders:/i })).toBeVisible();
+
     await page.getByRole('button', { name: /Review procurement/i }).first().click();
     const procDialog = page.getByRole('dialog');
     await expect(procDialog).toBeVisible();
     await expect(procDialog.getByText(/Full Rationale/i)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Click Delayed Orders summary card to jump to Purchase Order Tracking with delayed orders filtered
+    await page.getByRole('button', { name: /Delayed Orders:/i }).click();
+    await expect(page.getByRole('tab', { name: /Purchase Order Tracking/i })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    await expect(
+      page.getByRole('heading', { name: /Tracked Incoming & Simulated Purchase Orders/i })
+    ).toBeVisible();
+    await page.getByRole('tab', { name: /Procurement Recommendations/i }).click();
+    await expect(page.getByRole('tab', { name: /Procurement Recommendations/i })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
 
     // 7. AI Assistant: Welcome cards, ChatGPT/Gemini conversation stream, history rename/delete, regenerate, follow-up & deep-link
     const expectLiveGemini = process.env.EXPECT_LIVE_GEMINI === '1';
@@ -246,11 +269,21 @@ test.describe('PharmIQ End-to-End, Data Entry, Guided Demo & Accessibility Suite
       await expect(page.locator('article').nth(2)).toContainText('Gemini-powered intelligence');
     }
 
-    // Verify conversation history rename & clean new conversation transition
+    // Verify conversation history rename, reload/navigation persistence & clean new conversation transition
     await page.getByRole('button', { name: /Rename conversation/i }).first().click();
     await page.getByLabel('Conversation title').fill('Meropenem Audit');
     await page.getByRole('button', { name: 'Save conversation name' }).click();
     await expect(page.getByText('Meropenem Audit')).toBeVisible();
+
+    // Navigate away and back + hard reload to verify DB-backed AI history persists cleanly
+    await page.getByRole('link', { name: 'Overview' }).click();
+    await expect(page.getByRole('heading', { name: /Supply Network Overview/i })).toBeVisible();
+    await page.getByRole('link', { name: 'AI Assistant' }).click();
+    await expect(page.getByText('Meropenem Audit')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('What is the stock status of Meropenem?')).toBeVisible({ timeout: 10000 });
+    await page.reload();
+    await expect(page.getByText('Meropenem Audit')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('What is the stock status of Meropenem?')).toBeVisible({ timeout: 10000 });
 
     await page.getByRole('button', { name: 'New Conversation' }).click();
     await expect(

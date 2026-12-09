@@ -200,6 +200,7 @@ function mockFetchImplementation(url) {
 
 describe('PharmIQ Frontend Components & Pages', () => {
   beforeEach(() => {
+    window.localStorage.clear();
     window.sessionStorage.clear();
     globalThis.fetch = vi.fn(mockFetchImplementation);
   });
@@ -298,5 +299,234 @@ describe('PharmIQ Frontend Components & Pages', () => {
     });
     await userEvent.click(expandBtn);
     expect(screen.getAllByText(/OXYT-MGH-26A/i).length).toBeGreaterThanOrEqual(1);
+  }, 30000);
+
+  it('persists AI conversation history across insights failures, page navigation, and browser reopen', async () => {
+    const storedHistory = [];
+    const customConvId = 'conv-custom1';
+
+    globalThis.fetch = vi.fn((url, opts = {}) => {
+      if (url.includes('/api/assistant/insights')) {
+        return Promise.resolve({
+          ok: false,
+          status: 503,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({ detail: 'Insights temporarily busy' }),
+        });
+      }
+      if (url.includes('/api/assistant/query')) {
+        const body = JSON.parse(opts.body || '{}');
+        const cid = body.conversation_id || 'default';
+        const turnNum = storedHistory.length / 2 + 1;
+        const uId = `MSG-U${turnNum}`;
+        const aId = `MSG-A${turnNum}`;
+        const payload = {
+          heading: `Reply ${turnNum}`,
+          direct_answer: `Answer ${turnNum} for ${body.question}`,
+          summary: `Answer ${turnNum} for ${body.question}`,
+          provider: turnNum === 1 ? 'gemini' : 'deterministic_fallback',
+          provider_label: turnNum === 1 ? 'Gemini-powered intelligence' : 'Rule-based intelligence',
+          is_gemini: turnNum === 1,
+          service_status: turnNum === 1 ? 'gemini' : 'rule_based',
+          conversation_id: cid,
+          user_message_id: uId,
+          message_id: aId,
+          medicine_facility: 'Network-wide',
+        };
+        storedHistory.push(
+          { id: uId, role: 'user', text: body.question, payload: null, created_at: `2026-12-08T18:00:0${turnNum}.000001+00:00` },
+          { id: aId, role: 'assistant', text: payload.direct_answer, payload, created_at: `2026-12-08T18:00:0${turnNum}.000002+00:00` }
+        );
+        return Promise.resolve({
+          ok: true,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => payload,
+        });
+      }
+      if (url.includes('/api/assistant/history')) {
+        const u = new URL(url, 'http://localhost');
+        const cid = u.searchParams.get('conversation_id') || 'default';
+        return Promise.resolve({
+          ok: true,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({
+            conversation_id: cid,
+            messages: cid === customConvId || storedHistory.length > 0 ? [...storedHistory] : [],
+          }),
+        });
+      }
+      if (url.includes('/api/assistant/conversations')) {
+        return Promise.resolve({
+          ok: true,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({
+            conversations:
+              storedHistory.length > 0
+                ? [
+                    {
+                      conversation_id: customConvId,
+                      title: 'Oxytocin check',
+                      message_count: storedHistory.length,
+                      updated_at: '2026-12-08T18:00:02.000002+00:00',
+                    },
+                  ]
+                : [],
+          }),
+        });
+      }
+      return mockFetchImplementation(url, opts);
+    });
+
+    const firstRender = render(
+      <MemoryRouter initialEntries={['/assistant']}>
+        <SessionProvider>
+          <AppRoutes />
+        </SessionProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Ask a supply-chain question/i)).toBeInTheDocument();
+    }, { timeout: 25000 });
+
+    await userEvent.type(screen.getByLabelText(/Ask a supply-chain question/i), 'Oxytocin total?');
+    await userEvent.click(screen.getByRole('button', { name: /^Ask$/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Answer 1 for Oxytocin total?')).toBeInTheDocument();
+    });
+
+    // Simulate closing tab / clearing sessionStorage and reopening app in new browser tab
+    firstRender.unmount();
+    window.sessionStorage.clear();
+
+    render(
+      <MemoryRouter initialEntries={['/assistant']}>
+        <SessionProvider>
+          <AppRoutes />
+        </SessionProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Oxytocin total?')).toBeInTheDocument();
+      expect(screen.getByText('Answer 1 for Oxytocin total?')).toBeInTheDocument();
+    }, { timeout: 25000 });
+    expect(screen.getAllByText('Oxytocin total?')).toHaveLength(1);
+    expect(window.localStorage.getItem('pharmiq_session_token')).toBe('sess_test.sig');
+  }, 30000);
+
+  it('displays Procurement tabs, dynamic PO counts, and filters delayed orders when clicking Delayed Orders card', async () => {
+    globalThis.fetch = vi.fn((url, opts = {}) => {
+      if (url.includes('/api/procurement')) {
+        return Promise.resolve({
+          ok: true,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({
+            summary: {
+              total_recommendations: 1,
+              immediate_count: 1,
+              total_estimated_cost: 6500,
+              redistribution_savings_units: 40,
+            },
+            recommendations: [
+              {
+                facility_id: 'FAC-01',
+                facility_code: 'MGH',
+                facility_name: 'Metro General Hospital',
+                medicine_id: 'MED-03',
+                medicine_code: 'OXY',
+                medicine_name: 'Oxytocin',
+                unit: 'ampoules',
+                current_usable_stock: 57,
+                safety_stock: 100,
+                predicted_daily_demand: 22.4,
+                days_until_stockout: 2.5,
+                active_po_quantity: 100,
+                redistribution_offset_quantity: 40,
+                recommended_quantity: 100,
+                estimated_cost: 6500,
+                supplier_id: 'SUP-01',
+                supplier_name: 'Apex Pharma Distributors',
+                supplier_lead_time_days: 4,
+                supplier_reliability: 0.95,
+                suggested_order_date: '2026-12-09',
+                urgency: 'Immediate',
+                rationale: 'Prioritized redistribution offset before ordering.',
+              },
+            ],
+            purchase_orders: [
+              {
+                id: 'PO-CONF-1',
+                facility_id: 'FAC-01',
+                facility_name: 'Metro General Hospital',
+                medicine_id: 'MED-03',
+                medicine_name: 'Oxytocin',
+                supplier_name: 'Apex Pharma Distributors',
+                quantity: 100,
+                unit: 'ampoules',
+                total_cost: 6500,
+                expected_delivery_date: '2026-12-12',
+                delay_days: 0,
+                status: 'confirmed',
+                is_simulated: false,
+              },
+              {
+                id: 'PO-DEL-1',
+                facility_id: 'FAC-02',
+                facility_name: 'Lakeside Community Medical Center',
+                medicine_id: 'MED-04',
+                medicine_name: 'Insulin Regular',
+                supplier_name: 'MedLine Supply Co.',
+                quantity: 80,
+                unit: 'vials',
+                total_cost: 14400,
+                expected_delivery_date: '2026-12-16',
+                delay_days: 4,
+                status: 'delayed',
+                is_simulated: true,
+              },
+            ],
+          }),
+        });
+      }
+      return mockFetchImplementation(url, opts);
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/procurement']}>
+        <SessionProvider>
+          <AppRoutes />
+        </SessionProvider>
+      </MemoryRouter>
+    );
+
+    const recTab = await screen.findByRole(
+      'tab',
+      { name: /Procurement Recommendations/i },
+      { timeout: 25000 }
+    );
+    const trackTab = screen.getByRole('tab', { name: /Purchase Order Tracking/i });
+    expect(recTab).toHaveAttribute('aria-selected', 'true');
+    expect(trackTab).toHaveAttribute('aria-selected', 'false');
+
+    // Summary cards reflect dynamic totals (2 incoming, 1 confirmed, 1 delayed)
+    expect(screen.getByText('Total Incoming Orders')).toBeInTheDocument();
+    expect(screen.getByText('Confirmed Orders')).toBeInTheDocument();
+    const delayedCard = screen.getByRole('button', { name: /Delayed Orders: 1/i });
+    expect(delayedCard).toBeInTheDocument();
+
+    // Clicking the Delayed Orders card switches to Tracking tab and filters to delayed orders only
+    await userEvent.click(delayedCard);
+    expect(trackTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Tracked Incoming & Simulated Purchase Orders')).toBeInTheDocument();
+    expect(screen.getAllByText('Insulin Regular').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('+4d delay').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Delayed').length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText('Oxytocin')).not.toBeInTheDocument();
+
+    // Switching status filter pill to All shows both confirmed & delayed orders with badges
+    await userEvent.click(screen.getByRole('button', { name: /All \(2\)/i }));
+    expect(screen.getAllByText('Oxytocin').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Confirmed').length).toBeGreaterThanOrEqual(1);
   }, 30000);
 });

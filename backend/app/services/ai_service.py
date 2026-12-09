@@ -8,7 +8,7 @@ import re
 import threading
 import time
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import HTTPException
@@ -70,7 +70,7 @@ _MUTATION_PATTERNS = re.compile(
 
 
 def _utc_now_iso() -> str:
-    return datetime.now(UTC).isoformat()
+    return datetime.now(UTC).isoformat(timespec="microseconds")
 
 
 def _detect_language(question: str, requested_lang: str = "auto") -> str:
@@ -122,7 +122,7 @@ def _load_conversation_history(session_id: str, conversation_id: str, limit: int
             SELECT id, role, content_text, response_json, context_json, created_at
             FROM ai_messages
             WHERE session_id = ? AND conversation_id = ?
-            ORDER BY created_at ASC
+            ORDER BY created_at ASC, CASE role WHEN 'user' THEN 0 ELSE 1 END ASC, id ASC
             """,
             (session_id, conversation_id),
         )
@@ -162,15 +162,23 @@ def _save_turn(
     question: str,
     response_payload: dict[str, Any],
     context_update: dict[str, Any],
-) -> None:
-    now = _utc_now_iso()
+) -> tuple[str, str]:
+    user_dt = datetime.now(UTC)
+    user_now = user_dt.isoformat(timespec="microseconds")
+    asst_dt = datetime.now(UTC)
+    if asst_dt <= user_dt:
+        asst_dt = user_dt + timedelta(microseconds=1)
+    asst_now = asst_dt.isoformat(timespec="microseconds")
+
+    user_msg_id = f"MSG-{uuid.uuid4().hex[:12]}"
+    asst_msg_id = f"MSG-{uuid.uuid4().hex[:12]}"
     with db.write_transaction() as cur:
         cur.execute(
             """
             INSERT INTO ai_messages (id, session_id, conversation_id, role, content_text, response_json, context_json, created_at)
             VALUES (?, ?, ?, 'user', ?, '{}', '{}', ?)
             """,
-            (f"MSG-{uuid.uuid4().hex[:12]}", session_id, conversation_id, question, now),
+            (user_msg_id, session_id, conversation_id, question, user_now),
         )
         cur.execute(
             """
@@ -178,19 +186,20 @@ def _save_turn(
             VALUES (?, ?, ?, 'assistant', ?, ?, ?, ?)
             """,
             (
-                f"MSG-{uuid.uuid4().hex[:12]}",
+                asst_msg_id,
                 session_id,
                 conversation_id,
                 response_payload.get("direct_answer", ""),
                 json.dumps(response_payload, default=str),
                 json.dumps(context_update, default=str),
-                _utc_now_iso(),
+                asst_now,
             ),
         )
+    return user_msg_id, asst_msg_id
 
 
 def get_conversation_history(session_id: str, conversation_id: str) -> list[dict[str, Any]]:
-    messages, _ = _load_conversation_history(session_id, conversation_id, limit=40)
+    messages, _ = _load_conversation_history(session_id, conversation_id, limit=200)
     return messages
 
 
@@ -214,7 +223,7 @@ def list_conversations(session_id: str) -> list[dict[str, Any]]:
             SELECT id, conversation_id, role, content_text, response_json, context_json, created_at
             FROM ai_messages
             WHERE session_id = ?
-            ORDER BY created_at ASC
+            ORDER BY created_at ASC, CASE role WHEN 'user' THEN 0 ELSE 1 END ASC, id ASC
             """,
             (session_id,),
         )
@@ -285,7 +294,7 @@ def rename_conversation(session_id: str, conversation_id: str, title: str) -> di
             SELECT id, context_json
             FROM ai_messages
             WHERE session_id = ? AND conversation_id = ?
-            ORDER BY created_at DESC
+            ORDER BY created_at DESC, CASE role WHEN 'assistant' THEN 0 ELSE 1 END ASC, id DESC
             LIMIT 1
             """,
             (session_id, conversation_id),
@@ -318,7 +327,7 @@ def _drop_last_turn(session_id: str, conversation_id: str, question: str) -> Non
             SELECT id, role, content_text
             FROM ai_messages
             WHERE session_id = ? AND conversation_id = ?
-            ORDER BY created_at DESC
+            ORDER BY created_at DESC, CASE role WHEN 'assistant' THEN 0 ELSE 1 END ASC, id DESC
             LIMIT 2
             """,
             (session_id, conversation_id),
@@ -2292,7 +2301,9 @@ def answer_supply_chain_question(
     # Preserve custom conversation title across subsequent turns in this conversation
     if prev_ctx.get("conversation_title"):
         updated_ctx["conversation_title"] = prev_ctx["conversation_title"]
-    _save_turn(session["id"], conv_id, clean_q, final_payload, updated_ctx)
+    user_msg_id, asst_msg_id = _save_turn(session["id"], conv_id, clean_q, final_payload, updated_ctx)
+    final_payload["user_message_id"] = user_msg_id
+    final_payload["message_id"] = asst_msg_id
     return final_payload
 
 
