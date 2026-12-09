@@ -43,13 +43,7 @@ def compute_expiry_intelligence(
 
     today = date.today()
     with db.read_cursor() as cur:
-        fac_sql = "AND b.facility_id = ?" if facility_id else ""
-        params: list[Any] = [session_id]
-        if facility_id:
-            params.append(facility_id)
-
-        cur.execute(
-            f"""
+        batch_select = """
             SELECT
                 b.id AS batch_id, b.facility_id, b.medicine_id, b.batch_number,
                 b.quantity_on_hand, b.quantity_reserved, b.expiry_date, b.received_date,
@@ -60,11 +54,17 @@ def compute_expiry_intelligence(
             FROM medicine_batches b
             JOIN facilities f ON f.id = b.facility_id
             JOIN medicines m ON m.id = b.medicine_id
-            WHERE b.session_id = ? AND b.quantity_on_hand > 0 {fac_sql}
-            ORDER BY b.expiry_date ASC
-            """,
-            tuple(params),
-        )
+        """
+        if facility_id:
+            cur.execute(
+                batch_select + " WHERE b.session_id = ? AND b.quantity_on_hand > 0 AND b.facility_id = ? ORDER BY b.expiry_date ASC",
+                (session_id, facility_id),
+            )
+        else:
+            cur.execute(
+                batch_select + " WHERE b.session_id = ? AND b.quantity_on_hand > 0 ORDER BY b.expiry_date ASC",
+                (session_id,),
+            )
         batch_rows = cur.fetchall()
 
         cur.execute("SELECT * FROM transportation_constraints WHERE dataset_mode = ?", (dataset_mode,))

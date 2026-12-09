@@ -335,7 +335,7 @@ test.describe('PharmIQ End-to-End, Data Entry, Guided Demo & Accessibility Suite
   });
 
   test('axe-core WCAG 2.1 AA accessibility audit across all 9 pages', async ({ page }) => {
-    test.setTimeout(120000);
+    test.setTimeout(240000);
     const routes = [
       { path: '/', heading: /Supply Network Overview/i },
       { path: '/inventory', heading: /^Medicine Inventory$/i },

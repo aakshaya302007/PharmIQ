@@ -11,11 +11,11 @@ os.environ.setdefault("MKL_NUM_THREADS", "1")
 
 import threading
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -32,9 +32,18 @@ _RATE_LOCK = threading.Lock()
 _IP_BUCKETS: dict[str, list[float]] = {}
 
 
+_MAX_TRACKED_IPS = 2048
+
+
 def _is_rate_limited(client_ip: str, limit_per_min: int) -> bool:
     now = time.time()
     with _RATE_LOCK:
+        if client_ip not in _IP_BUCKETS and len(_IP_BUCKETS) >= _MAX_TRACKED_IPS:
+            stale_ips = [ip for ip, b in _IP_BUCKETS.items() if not b or (now - b[-1]) > 60.0]
+            for ip in stale_ips:
+                _IP_BUCKETS.pop(ip, None)
+            while len(_IP_BUCKETS) >= _MAX_TRACKED_IPS:
+                _IP_BUCKETS.pop(next(iter(_IP_BUCKETS)), None)
         bucket = _IP_BUCKETS.setdefault(client_ip, [])
         while bucket and (now - bucket[0]) > 60.0:
             bucket.pop(0)
@@ -75,7 +84,9 @@ def create_app() -> FastAPI:
     )
 
     @app.middleware("http")
-    async def security_and_limits_middleware(request: Request, call_next):
+    async def security_and_limits_middleware(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
         # Enforce body size limit
         content_len = request.headers.get("content-length")
         if content_len and content_len.isdigit() and int(content_len) > settings.max_request_body_bytes:
@@ -97,7 +108,7 @@ def create_app() -> FastAPI:
         return response
 
     @app.exception_handler(Exception)
-    async def safe_unhandled_exception_handler(request: Request, exc: Exception):
+    async def safe_unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
         logger.error(
             "Unhandled server exception",
             extra={"extra_fields": {"path": request.url.path, "error_type": type(exc).__name__}},
@@ -110,7 +121,7 @@ def create_app() -> FastAPI:
     app.include_router(api_router)
 
     @app.get("/healthz")
-    def healthz():
+    def healthz() -> dict[str, str]:
         return {"status": "ok"}
 
     # Serve built frontend assets in production / Cloud Run single-container deployment
@@ -121,7 +132,7 @@ def create_app() -> FastAPI:
             app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
 
         @app.get("/{full_path:path}")
-        async def spa_fallback(full_path: str):
+        async def spa_fallback(full_path: str) -> FileResponse:
             target = (frontend_dist / full_path).resolve()
             if full_path and target.is_file() and str(target).startswith(str(frontend_dist.resolve())):
                 return FileResponse(str(target))

@@ -9,6 +9,7 @@ Design priorities:
 
 from __future__ import annotations
 
+import contextlib
 import queue
 import sqlite3
 import threading
@@ -25,6 +26,30 @@ logger = get_logger("database")
 
 _SQLITE_WRITE_LOCK = threading.RLock()
 _SCHEMA_PATH = Path(__file__).resolve().parents[3] / "database" / "schema.sql"
+
+
+def _close_quietly(conn: Any, reason: str) -> None:
+    """Close a DB connection during pool eviction/teardown while logging unexpected failures."""
+    try:
+        conn.close()
+    except Exception as exc:
+        logger.debug(
+            "Connection close skipped",
+            extra={"extra_fields": {"reason": reason, "error": type(exc).__name__}},
+        )
+
+
+def _rollback_quietly(conn: Any, reason: str) -> bool:
+    """Reset connection state before pool return or after transaction error."""
+    try:
+        conn.rollback()
+        return True
+    except Exception as exc:
+        logger.debug(
+            "Connection rollback failed",
+            extra={"extra_fields": {"reason": reason, "error": type(exc).__name__}},
+        )
+        return False
 
 
 class UnifiedCursor:
@@ -129,46 +154,29 @@ class DatabaseManager:
             except queue.Empty:
                 return self._connect_postgres()
             if getattr(conn, "closed", True) or getattr(conn, "broken", False):
-                try:
-                    conn.close()
-                except Exception:
-                    pass
+                _close_quietly(conn, "stale_or_broken_borrow")
                 continue
             if (now - last_used) > 45.0:
                 try:
                     conn.execute("SELECT 1")
                     conn.rollback()
                 except Exception:
-                    try:
-                        conn.close()
-                    except Exception:
-                        pass
+                    _close_quietly(conn, "keepalive_failed")
                     continue
             return conn
 
     def _return_pg_conn(self, conn: Any, *, broken: bool = False) -> None:
         if broken or getattr(conn, "closed", True) or getattr(conn, "broken", False):
-            try:
-                conn.close()
-            except Exception:
-                pass
+            _close_quietly(conn, "broken_return")
             return
-        try:
-            conn.rollback()
-        except Exception:
-            try:
-                conn.close()
-            except Exception:
-                pass
+        if not _rollback_quietly(conn, "reset_before_pool"):
+            _close_quietly(conn, "rollback_failed_return")
             return
         pool = self._get_pg_pool(get_settings().database_url)
         try:
             pool.put_nowait((conn, time.monotonic()))
         except queue.Full:
-            try:
-                conn.close()
-            except Exception:
-                pass
+            _close_quietly(conn, "pool_full")
 
     def close_pools(self) -> None:
         with self._pg_pool_lock:
@@ -180,10 +188,7 @@ class DatabaseManager:
                     conn, _ = pool.get_nowait()
                 except queue.Empty:
                     break
-                try:
-                    conn.close()
-                except Exception:
-                    pass
+                _close_quietly(conn, "shutdown_pool")
 
     @contextmanager
     def read_cursor(self) -> Iterator[UnifiedCursor]:
@@ -221,10 +226,7 @@ class DatabaseManager:
                 conn.commit()
             except Exception:
                 failed = True
-                try:
-                    conn.rollback()
-                except Exception:
-                    pass
+                _rollback_quietly(conn, "pg_transaction_error")
                 raise
             finally:
                 self._return_pg_conn(conn, broken=failed)
@@ -237,10 +239,8 @@ class DatabaseManager:
                     yield UnifiedCursor(cur, False)
                     conn.execute("COMMIT;")
                 except Exception:
-                    try:
+                    with contextlib.suppress(sqlite3.Error):
                         conn.execute("ROLLBACK;")
-                    except sqlite3.Error:
-                        pass
                     raise
                 finally:
                     conn.close()

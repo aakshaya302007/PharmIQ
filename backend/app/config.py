@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     )
 
     gemini_api_key: str = Field(default="", alias="GEMINI_API_KEY")
-    gemini_model: str = Field(default="gemini-2.5-flash", alias="GEMINI_MODEL")
+    gemini_model: str = Field(default="gemini-3.5-flash-lite", alias="GEMINI_MODEL")
     ai_max_requests_per_session: int = Field(default=30, alias="AI_MAX_REQUESTS_PER_SESSION")
     ai_global_rpm_limit: int = Field(default=60, alias="AI_GLOBAL_RPM_LIMIT")
     ai_timeout_seconds: int = Field(default=15, alias="AI_TIMEOUT_SECONDS")

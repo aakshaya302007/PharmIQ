@@ -1,6 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { SessionProvider } from './hooks/useSession';
+import { SessionProvider } from './contexts/SessionProvider';
 import { AppLayout } from './layouts/AppLayout';
 import { LoadingState } from './components/ui/States';
 

@@ -1,7 +1,6 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { api, ensureSession } from '../services/api';
-
-const SessionContext = createContext(null);
+import { SessionContext } from './sessionContext';
 
 export function SessionProvider({ children }) {
   const [session, setSession] = useState(null);
@@ -74,12 +73,4 @@ export function SessionProvider({ children }) {
       {children}
     </SessionContext.Provider>
   );
-}
-
-export function useSession() {
-  const ctx = useContext(SessionContext);
-  if (!ctx) {
-    throw new Error('useSession must be used inside SessionProvider');
-  }
-  return ctx;
 }

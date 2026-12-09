@@ -137,8 +137,8 @@ def get_facilities(session: dict[str, Any] = Depends(require_session)) -> dict[s
     return {"items": list_facilities(session)}
 
 
-@router.get("/suppliers")
-def get_suppliers(session: dict[str, Any] = Depends(require_session)) -> dict[str, Any]:
+@router.get("/suppliers", dependencies=[Depends(require_session)])
+def get_suppliers() -> dict[str, Any]:
     return {"items": list_suppliers()}
 
 

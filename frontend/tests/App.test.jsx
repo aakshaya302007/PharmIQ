@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SessionProvider } from '../src/hooks/useSession';
+import { SessionProvider } from '../src/contexts/SessionProvider';
 import { AppRoutes } from '../src/App';
 import { StatusBadge } from '../src/components/ui/Badge';
 import { HowCalculatedToggle, UnitBreakdownBadges } from '../src/components/ui/ExplainabilityCard';

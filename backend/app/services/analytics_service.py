@@ -16,6 +16,15 @@ from app.services.redistribution_service import (
     list_redistribution_proposals,
 )
 
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _sanitize_csv_cell(value: Any) -> Any:
+    """Neutralize spreadsheet formula triggers on untrusted string CSV cells (CWE-1236)."""
+    if isinstance(value, str) and value.startswith(_CSV_FORMULA_PREFIXES):
+        return f"'{value}"
+    return value
+
 
 def compute_dashboard_overview(
     session: dict[str, Any],
@@ -477,13 +486,13 @@ def export_analytics_csv(session: dict[str, Any]) -> str:
     for f in forecasts:
         writer.writerow(
             [
-                f["facility_code"],
-                f["facility_name"],
-                f["medicine_code"],
-                f["medicine_name"],
-                f["formulation"],
-                f["strength"],
-                f["unit"],
+                _sanitize_csv_cell(f["facility_code"]),
+                _sanitize_csv_cell(f["facility_name"]),
+                _sanitize_csv_cell(f["medicine_code"]),
+                _sanitize_csv_cell(f["medicine_name"]),
+                _sanitize_csv_cell(f["formulation"]),
+                _sanitize_csv_cell(f["strength"]),
+                _sanitize_csv_cell(f["unit"]),
                 round(f["unit_cost"], 2),
                 f["usable_stock"],
                 round(f["usable_stock"] * f["unit_cost"], 2),
@@ -492,8 +501,8 @@ def export_analytics_csv(session: dict[str, Any]) -> str:
                 f["predicted_daily_demand"],
                 f["days_until_stockout"] if f["days_until_stockout"] is not None else "N/A",
                 f["projected_shortage_qty"],
-                f["risk_level"],
-                f["model_used"],
+                _sanitize_csv_cell(f["risk_level"]),
+                _sanitize_csv_cell(f["model_used"]),
             ]
         )
     return buf.getvalue()
