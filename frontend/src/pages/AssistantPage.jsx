@@ -476,7 +476,7 @@ export function AssistantPage() {
               <button
                 type="button"
                 onClick={handleNewConversation}
-                aria-label="Start new chat"
+                aria-label="New chat conversation"
                 className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2 text-[11px] font-medium text-[#0F172A] transition-colors hover:border-[#0D9488] hover:text-[#0F766E]"
               >
                 <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />

@@ -79,12 +79,20 @@ test.describe('PharmIQ End-to-End, Data Entry, Guided Demo & Accessibility Suite
     const axeInv = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
     expect(axeInv.violations.filter((v) => ['critical', 'serious'].includes(v.impact))).toEqual([]);
 
-    // 3. Stockout Predictions + centered prediction detail modal
+    // 3. Stockout Predictions + collapsible chart + centered prediction detail modal
     await page.getByRole('link', { name: 'Stockout Predictions' }).click();
     await expect(page.getByRole('heading', { name: 'Stockout Predictions' })).toBeVisible();
     await expect(page.getByRole('button', { name: /View prediction/i }).first()).toBeVisible({
       timeout: 10000,
     });
+    const chartToggleBtn = page.getByRole('button', { name: /Collapse Chart/i });
+    await expect(chartToggleBtn).toHaveAttribute('aria-expanded', 'true');
+    await chartToggleBtn.click();
+    await expect(page.getByRole('button', { name: /Show Chart/i })).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    );
+    await page.getByRole('button', { name: /Show Chart/i }).click();
     await page.getByRole('button', { name: /View prediction/i }).first().click();
     const stockDialog = page.getByRole('dialog');
     await expect(stockDialog).toBeVisible();
@@ -208,7 +216,7 @@ test.describe('PharmIQ End-to-End, Data Entry, Guided Demo & Accessibility Suite
     );
     await expect(page.getByText('Total Incoming Orders')).toBeVisible();
     await expect(page.getByText('Confirmed Orders')).toBeVisible();
-    await expect(page.getByRole('button', { name: /Delayed Orders:/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Delayed Orders/i })).toBeVisible();
 
     await page.getByRole('button', { name: /Review procurement/i }).first().click();
     const procDialog = page.getByRole('dialog');
@@ -218,7 +226,7 @@ test.describe('PharmIQ End-to-End, Data Entry, Guided Demo & Accessibility Suite
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
     // Click Delayed Orders summary card to jump to Purchase Order Tracking with delayed orders filtered
-    await page.getByRole('button', { name: /Delayed Orders:/i }).click();
+    await page.getByRole('button', { name: /Delayed Orders/i }).click();
     await expect(page.getByRole('tab', { name: /Purchase Order Tracking/i })).toHaveAttribute(
       'aria-selected',
       'true'
@@ -292,15 +300,18 @@ test.describe('PharmIQ End-to-End, Data Entry, Guided Demo & Accessibility Suite
     await page.getByRole('button', { name: /Delete conversation Meropenem Audit/i }).click();
     await expect(page.getByText('Meropenem Audit')).toHaveCount(0);
 
-    // 8. Reports & Analytics (Explainable Charts, Facility Numerator/Denominator, How-Calculated Toggle)
+    // 8. Reports & Analytics (Tabs, Explainable Charts, Facility Numerator/Denominator, How-Calculated Toggle)
     await page.getByRole('link', { name: 'Reports & Analytics' }).click();
     await expect(page.getByRole('heading', { name: /Reports & Analytics/i })).toBeVisible();
     await expect(page.getByRole('status')).toHaveCount(0, { timeout: 15000 });
     await page.getByRole('button', { name: /How is this calculated\?/i }).first().click();
     await expect(page.getByText(/Overlapping proposals/i)).toBeVisible();
+    await page.getByRole('tab', { name: /Facility Health & Risk Drivers/i }).click();
     await expect(page.getByText(/Facility Health Breakdown/i)).toBeVisible();
+    await page.getByRole('tab', { name: /Demand & Consumption Trends/i }).click();
+    await expect(page.getByText(/Aggregate Network Unit Index Trend/i)).toBeVisible();
 
-    // 9. Scenario Simulator + Reset
+    // 9. Scenario Simulator (auto-scroll + focus transfer to impact section) + Reset
     await page.getByRole('link', { name: 'Scenario Simulator' }).click();
     await expect(page.getByRole('heading', { name: 'Scenario Simulator' })).toBeVisible();
     await page.getByRole('button', { name: /Emergency Demand Surge/i }).click();
@@ -308,6 +319,8 @@ test.describe('PharmIQ End-to-End, Data Entry, Guided Demo & Accessibility Suite
     await expect(page.getByText(/Before vs\. After Simulation Impact/i)).toBeVisible({
       timeout: 25000,
     });
+    const focusedImpactId = await page.evaluate(() => document.activeElement?.id || '');
+    expect(focusedImpactId).toBe('simulation-impact');
 
     // Session Isolation check in separate browser context
     const secondPage = await context.browser().newPage();
@@ -319,6 +332,42 @@ test.describe('PharmIQ End-to-End, Data Entry, Guided Demo & Accessibility Suite
     await page.getByRole('button', { name: 'Reset Demo' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Reset Workspace' }).click();
     await expect(page.getByText('Simulated Network').first()).toBeVisible({ timeout: 10000 });
+  });
+
+  test('axe-core WCAG 2.1 AA accessibility audit across all 9 pages', async ({ page }) => {
+    test.setTimeout(120000);
+    const routes = [
+      { path: '/', heading: /Supply Network Overview/i },
+      { path: '/inventory', heading: /^Medicine Inventory$/i },
+      { path: '/stockouts', heading: /^Stockout Predictions$/i },
+      { path: '/expiry', heading: /^Expiry Intelligence$/i },
+      { path: '/redistribution', heading: /^Smart Redistribution$/i },
+      { path: '/procurement', heading: /^Procurement Planning$/i },
+      { path: '/assistant', heading: /AI Decision Intelligence Assistant/i },
+      { path: '/analytics', heading: /Reports & Analytics/i },
+      { path: '/simulator', heading: /^Scenario Simulator$/i },
+    ];
+    const allViolations = [];
+    for (const r of routes) {
+      await page.goto(r.path);
+      await expect(page.getByRole('heading', { name: r.heading })).toBeVisible({ timeout: 25000 });
+      await expect(page.getByRole('status')).toHaveCount(0, { timeout: 20000 });
+      const axeRes = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .analyze();
+      if (axeRes.violations.length > 0) {
+        allViolations.push({
+          path: r.path,
+          violations: axeRes.violations.map((v) => ({
+            id: v.id,
+            impact: v.impact,
+            help: v.help,
+            nodes: v.nodes.slice(0, 3).map((n) => ({ target: n.target, failureSummary: n.failureSummary })),
+          })),
+        });
+      }
+    }
+    expect(allViolations, `WCAG violations across routes`).toEqual([]);
   });
 
   test('fixed sidebar, zero horizontal overflow across pages & screenshots at 1280x720, 1366x768, 1440x900, 1920x1080, 390x844', async ({

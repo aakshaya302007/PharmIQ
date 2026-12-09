@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Download } from 'lucide-react';
+import { ArrowRight, BarChart3, Building2, Download, TrendingUp } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -42,6 +42,29 @@ export function AnalyticsPage() {
   const [error, setError] = useState('');
   const [selectedRisk, setSelectedRisk] = useState(null);
   const [selectedFacId, setSelectedFacId] = useState(null);
+  const [activeTab, setActiveTab] = useState('overview');
+  const tabRefs = useRef({});
+
+  const analyticsTabs = [
+    { id: 'overview', label: 'Network Overview', icon: BarChart3 },
+    { id: 'health', label: 'Facility Health & Risk Drivers', icon: Building2 },
+    { id: 'trends', label: 'Demand & Consumption Trends', icon: TrendingUp },
+  ];
+
+  const handleTabKeyDown = (e, index) => {
+    const count = analyticsTabs.length;
+    let nextIdx = null;
+    if (e.key === 'ArrowRight') nextIdx = (index + 1) % count;
+    else if (e.key === 'ArrowLeft') nextIdx = (index - 1 + count) % count;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = count - 1;
+    if (nextIdx !== null) {
+      e.preventDefault();
+      const nextId = analyticsTabs[nextIdx].id;
+      setActiveTab(nextId);
+      tabRefs.current[nextId]?.focus();
+    }
+  };
 
   const loadAnalytics = useCallback(async () => {
     setLoading(true);
@@ -247,10 +270,60 @@ export function AnalyticsPage() {
         </div>
       </div>
 
-      {/* Charts Row */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* Stockout Risk Distribution */}
-        <section className={`${CARD_CLS} min-w-0 p-4`}>
+      {/* Accessible Section Tabs */}
+      <div className="border-b border-[#E2E8F0]">
+        <div
+          role="tablist"
+          aria-label="Analytics sections"
+          className="flex flex-wrap gap-1 sm:gap-2"
+        >
+          {analyticsTabs.map((tab, idx) => {
+            const Icon = tab.icon;
+            const isSelected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                ref={(el) => {
+                  tabRefs.current[tab.id] = el;
+                }}
+                id={`tab-analytics-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                aria-controls={`panel-analytics-${tab.id}`}
+                tabIndex={isSelected ? 0 : -1}
+                onClick={() => setActiveTab(tab.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] ${
+                  isSelected
+                    ? 'border-[#0F766E] text-[#0F766E]'
+                    : 'border-transparent text-[#475569] hover:border-slate-300 hover:text-[#0F172A]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{tab.label}</span>
+                {tab.id === 'health' && (
+                  <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-[#334155]">
+                    {facilitiesHealth.length}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Tab Panel 1: Network Overview */}
+      {activeTab === 'overview' && (
+        <div
+          id="panel-analytics-overview"
+          role="tabpanel"
+          aria-labelledby="tab-analytics-overview"
+          className="space-y-4"
+        >
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {/* Stockout Risk Distribution */}
+            <section className={`${CARD_CLS} min-w-0 p-4`}>
           <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-[#0F172A]">
@@ -447,10 +520,26 @@ export function AnalyticsPage() {
                   isAnimationActive={false}
                   radius={[4, 4, 0, 0]}
                   className="cursor-pointer"
-                  onClick={(entry) => entry?.facility_id && setSelectedFacId(entry.facility_id)}
+                  onClick={(entry) => {
+                    if (entry?.facility_id) {
+                      setSelectedFacId(entry.facility_id);
+                      setActiveTab('health');
+                    }
+                  }}
                 />
               </BarChart>
             </ResponsiveContainer>
+          </div>
+
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('health')}
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#0F766E] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+            >
+              <span>Inspect facility breakdown &amp; risk drivers</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
           </div>
 
           <HowCalculatedToggle
@@ -464,8 +553,16 @@ export function AnalyticsPage() {
           />
         </section>
       </div>
+        </div>
+      )}
 
-      {/* Interactive Facility Numerator / Denominator & Risk Breakdown Table */}
+      {/* Tab Panel 2: Facility Health & Risk Drivers */}
+      {activeTab === 'health' && (
+        <div
+          id="panel-analytics-health"
+          role="tabpanel"
+          aria-labelledby="tab-analytics-health"
+        >
       <section className={`${CARD_CLS} p-4`}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -532,7 +629,7 @@ export function AnalyticsPage() {
                         onClick={() => setSelectedFacId(fh.facility_id)}
                         className="rounded border border-[#E2E8F0] bg-white px-2 py-1 text-[11px] font-medium text-[#0F766E] hover:bg-teal-50"
                       >
-                        {isSel ? 'Viewing Risks' : `View Risks (${fh.risk_medicines.length})`}
+                        {isSel ? 'Viewing Risks' : `View Risks (${(fh.risk_medicines || []).length})`}
                       </button>
                     </td>
                   </tr>
@@ -547,7 +644,7 @@ export function AnalyticsPage() {
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <p className="font-semibold text-[#0F172A]">
                 Risk Contributors at {activeFacObj.facility_name} (
-                {activeFacObj.risk_medicines.length} SKU records flagged)
+                {(activeFacObj.risk_medicines || []).length} SKU records flagged)
               </p>
               <div className="flex gap-2">
                 <Link
@@ -610,8 +707,16 @@ export function AnalyticsPage() {
           </div>
         )}
       </section>
+        </div>
+      )}
 
-      {/* Network Consumption & Forecast Trend */}
+      {/* Tab Panel 3: Demand & Consumption Trends */}
+      {activeTab === 'trends' && (
+        <div
+          id="panel-analytics-trends"
+          role="tabpanel"
+          aria-labelledby="tab-analytics-trends"
+        >
       <section className={`${CARD_CLS} min-w-0 p-4`}>
         <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
           <div>
@@ -683,6 +788,8 @@ export function AnalyticsPage() {
           appliedFilters={chartMeta.consumption_trends?.applied_filters}
         />
       </section>
+        </div>
+      )}
     </div>
   );
 }

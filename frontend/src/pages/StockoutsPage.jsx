@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { RotateCcw, Search } from 'lucide-react';
+import { ChevronDown, ChevronUp, RotateCcw, Search } from 'lucide-react';
 import {
   CartesianGrid,
   Legend,
@@ -39,6 +39,7 @@ export function StockoutsPage() {
 
   const [data, setData] = useState(null);
   const [selectedItem, setSelectedItem] = useState(null);
+  const [chartExpanded, setChartExpanded] = useState(true);
   const [expandedKey, setExpandedKey] = useState(urlFac && urlMed ? `${urlFac}-${urlMed}` : null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -162,25 +163,25 @@ export function StockoutsPage() {
               risk: 'Critical',
               label: 'Critical Risk',
               val: data.summary.critical_count,
-              color: 'text-[#DC2626]',
+              color: 'text-[#B91C1C]',
             },
             {
               risk: 'High',
               label: 'High Risk',
               val: data.summary.high_count,
-              color: 'text-[#EA580C]',
+              color: 'text-[#C2410C]',
             },
             {
               risk: 'Moderate',
               label: 'Moderate Risk',
               val: data.summary.moderate_count,
-              color: 'text-[#D97706]',
+              color: 'text-[#B45309]',
             },
             {
               risk: 'Low',
               label: 'Low Risk',
               val: data.summary.low_count,
-              color: 'text-[#059669]',
+              color: 'text-[#047857]',
             },
           ].map((c) => {
             const active = riskFilter === c.risk;
@@ -305,8 +306,8 @@ export function StockoutsPage() {
           {/* Selected Medicine Consumption & Forecast Chart */}
           {selectedItem && (
             <section className={`${CARD_CLS} min-w-0 p-4`}>
-              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
                   <h2 className="text-sm font-semibold text-[#0F172A]">
                     {selectedItem.medicine_name} ({selectedItem.strength}) —{' '}
                     {selectedItem.facility_name}
@@ -318,10 +319,37 @@ export function StockoutsPage() {
                     MAE: {selectedItem.validation_mae ?? 'N/A'}
                   </p>
                 </div>
-                <StatusBadge status={selectedItem.risk_level} />
+                <div className="flex shrink-0 items-center gap-2">
+                  <StatusBadge status={selectedItem.risk_level} />
+                  <button
+                    type="button"
+                    aria-expanded={chartExpanded}
+                    aria-controls="selected-prediction-chart"
+                    onClick={() => setChartExpanded((prev) => !prev)}
+                    className="inline-flex items-center gap-1 rounded-md border border-[#CBD5E1] bg-white px-2.5 py-1 text-xs font-medium text-[#334155] transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
+                  >
+                    {chartExpanded ? (
+                      <>
+                        <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Collapse Chart</span>
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Show Chart</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
 
-              <div className="h-52 w-full">
+              <div
+                id="selected-prediction-chart"
+                hidden={!chartExpanded}
+                className={chartExpanded ? 'mt-2.5' : ''}
+              >
+                {chartExpanded && (
+                  <div className="h-52 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart
                     data={selectedItem.chart_series}
@@ -372,6 +400,8 @@ export function StockoutsPage() {
                     />
                   </LineChart>
                 </ResponsiveContainer>
+                  </div>
+                )}
               </div>
               <HowCalculatedToggle
                 description={`Daily consumption trend & ${horizon}-day depletion projection for ${selectedItem.medicine_name} at ${selectedItem.facility_name}.`}

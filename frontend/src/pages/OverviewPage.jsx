@@ -104,7 +104,7 @@ export function OverviewPage() {
       value: kpis.critical_stockout_risks,
       sub: `${kpis.high_stockout_risks} additional high-risk`,
       Icon: AlertOctagon,
-      accent: 'text-[#DC2626] bg-red-50/80',
+      accent: 'text-[#B91C1C] bg-red-50/80',
     },
     {
       label: 'Near-Expiry Exposure',
@@ -116,7 +116,7 @@ export function OverviewPage() {
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <PageHeader
         title="Supply Network Overview"
         subtitle="Preventive stockout prediction, expiry rescue, and inter-facility redistribution intelligence."
@@ -145,11 +145,11 @@ export function OverviewPage() {
       )}
 
       {/* 4 Compact Equal-Height KPI Cards */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {kpiCards.map(({ label, value, sub, Icon, accent }) => (
           <div
             key={label}
-            className={`${CARD_CLS} flex h-full flex-col justify-between p-4 transition-colors hover:border-slate-300`}
+            className={`${CARD_CLS} flex h-full flex-col justify-between p-3 transition-colors hover:border-slate-300`}
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-[#475569]">{label}</span>
@@ -157,7 +157,7 @@ export function OverviewPage() {
                 <Icon className="h-4 w-4" aria-hidden="true" />
               </span>
             </div>
-            <div className="mt-2.5">
+            <div className="mt-1.5">
               <p className="text-2xl font-semibold tracking-tight text-[#0F172A] tabular-nums">
                 {value}
               </p>
@@ -168,12 +168,12 @@ export function OverviewPage() {
       </div>
 
       {/* Primary Decision Grid: Demand Outlook + Priority Actions */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
         <section
           aria-label="Demand outlook chart"
-          className={`${CARD_CLS} flex min-w-0 flex-col p-4 lg:col-span-7`}
+          className={`${CARD_CLS} flex min-w-0 flex-col p-3.5 lg:col-span-7`}
         >
-          <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+          <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-[#0F172A]">Demand Outlook</h2>
               <p className="text-xs text-[#475569]">{demand_outlook_unit_label}</p>
@@ -205,7 +205,7 @@ export function OverviewPage() {
             </div>
           </div>
 
-          <div className="h-[220px] w-full flex-1">
+          <div className="h-[176px] w-full flex-1">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={demand_outlook} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
@@ -264,20 +264,28 @@ export function OverviewPage() {
 
         <section
           aria-label="Priority supply actions"
-          className={`${CARD_CLS} flex flex-col p-4 lg:col-span-5`}
+          className={`${CARD_CLS} flex flex-col p-3.5 lg:col-span-5`}
         >
-          <div className="mb-2.5 flex items-start justify-between gap-2">
+          <div className="mb-2 flex items-start justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-[#0F172A]">Priority Actions</h2>
-              <p className="text-xs text-[#475569]">Immediate stockout &amp; transfer items</p>
+              <p className="text-xs text-[#475569]">Immediate stockout, expiry &amp; transfer items</p>
             </div>
-            <Link
-              to="/redistribution"
-              className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[#0F766E] hover:text-[#115E59]"
-            >
-              <span>Transfers ({kpis.pending_redistributions})</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
+            <div className="flex shrink-0 items-center gap-2">
+              <Link
+                to="/expiry"
+                className="text-xs font-medium text-[#0F766E] hover:underline"
+              >
+                Expiry
+              </Link>
+              <Link
+                to="/redistribution"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[#0F766E] hover:text-[#115E59]"
+              >
+                <span>Transfers ({kpis.pending_redistributions})</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </div>
           </div>
 
           {priority_actions.length === 0 ? (
@@ -290,7 +298,7 @@ export function OverviewPage() {
               {priority_actions.map((item) => (
                 <li
                   key={item.id}
-                  className="flex items-center justify-between gap-3 py-2.5 transition-colors hover:bg-slate-50/70"
+                  className="flex items-center justify-between gap-2.5 py-2 transition-colors hover:bg-slate-50/70"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -313,10 +321,10 @@ export function OverviewPage() {
       </div>
 
       {/* Compact Decision Summaries: Facility Health Bars + Redistribution + Expiry */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
         {/* Horizontal Facility Health Bars */}
-        <section aria-label="Facility inventory health" className={`${CARD_CLS} p-4 lg:col-span-5`}>
-          <div className="mb-3 flex items-center justify-between">
+        <section aria-label="Facility inventory health" className={`${CARD_CLS} p-3.5 lg:col-span-5`}>
+          <div className="mb-2 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Activity className="h-4 w-4 text-[#0D9488]" aria-hidden="true" />
               <h2 className="text-sm font-semibold text-[#0F172A]">Facility Inventory Health</h2>
@@ -395,10 +403,10 @@ export function OverviewPage() {
         {/* Redistribution Opportunities */}
         <section
           aria-label="Redistribution opportunities"
-          className={`${CARD_CLS} flex flex-col justify-between p-4 lg:col-span-4`}
+          className={`${CARD_CLS} flex flex-col justify-between p-3.5 lg:col-span-4`}
         >
           <div>
-            <div className="mb-2.5 flex items-center justify-between">
+            <div className="mb-2 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <ArrowLeftRight className="h-4 w-4 text-[#0D9488]" aria-hidden="true" />
                 <h2 className="text-sm font-semibold text-[#0F172A]">
@@ -443,10 +451,10 @@ export function OverviewPage() {
         {/* Expiry Risk Summary */}
         <section
           aria-label="Expiry risk summary"
-          className={`${CARD_CLS} flex flex-col justify-between p-4 lg:col-span-3`}
+          className={`${CARD_CLS} flex flex-col justify-between p-3.5 lg:col-span-3`}
         >
           <div>
-            <div className="mb-2.5 flex items-center justify-between">
+            <div className="mb-2 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <CalendarClock className="h-4 w-4 text-[#D97706]" aria-hidden="true" />
                 <h2 className="text-sm font-semibold text-[#0F172A]">Expiry Risk Summary</h2>
@@ -461,7 +469,7 @@ export function OverviewPage() {
             <div className="space-y-2.5 text-xs">
               <div className="rounded-md bg-[#F5F7FA] p-2.5">
                 <p className="text-[#475569]">At-Risk Value (45d)</p>
-                <p className="mt-0.5 text-base font-semibold text-[#DC2626] tabular-nums">
+                <p className="mt-0.5 text-base font-semibold text-[#B91C1C] tabular-nums">
                   {formatINR(expiry_summary?.total_potential_wastage_value || 0)}
                 </p>
               </div>

@@ -512,7 +512,7 @@ describe('PharmIQ Frontend Components & Pages', () => {
     // Summary cards reflect dynamic totals (2 incoming, 1 confirmed, 1 delayed)
     expect(screen.getByText('Total Incoming Orders')).toBeInTheDocument();
     expect(screen.getByText('Confirmed Orders')).toBeInTheDocument();
-    const delayedCard = screen.getByRole('button', { name: /Delayed Orders: 1/i });
+    const delayedCard = screen.getByRole('button', { name: /Delayed Orders.*1/i });
     expect(delayedCard).toBeInTheDocument();
 
     // Clicking the Delayed Orders card switches to Tracking tab and filters to delayed orders only
@@ -528,5 +528,205 @@ describe('PharmIQ Frontend Components & Pages', () => {
     await userEvent.click(screen.getByRole('button', { name: /All \(2\)/i }));
     expect(screen.getAllByText('Oxytocin').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Confirmed').length).toBeGreaterThanOrEqual(1);
+  }, 30000);
+
+  it('switches Reports & Analytics tabs while keeping KPI cards visible', async () => {
+    globalThis.fetch = vi.fn((url, opts = {}) => {
+      if (url.includes('/api/analytics')) {
+        return Promise.resolve({
+          ok: true,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({
+            total_skus: 34,
+            redistribution_opportunities: {
+              proposed_count: 2,
+              approved_or_transit_count: 1,
+              projected_relief_value_inr: 12000,
+              projected_relief_by_unit: [{ unit: 'ampoules', qty: 60 }],
+            },
+            completed_simulated_outcomes: {
+              completed_transfers: 1,
+              shortages_prevented_value_inr: 4500,
+              shortages_prevented_by_unit: [{ unit: 'ampoules', qty: 20 }],
+              wastage_prevented_value_inr: 3200,
+            },
+            expiry_summary: { total_potential_wastage_value: 8400 },
+            procurement_summary: {
+              immediate_count: 2,
+              total_recommendations: 4,
+              total_estimated_cost: 28000,
+            },
+            risk_distribution: [
+              { name: 'Critical', count: 3, percentage: 8.8 },
+              { name: 'High', count: 4, percentage: 11.8 },
+              { name: 'Moderate', count: 5, percentage: 14.7 },
+              { name: 'Low', count: 22, percentage: 64.7 },
+            ],
+            facility_inventory_health: [
+              {
+                facility_id: 'FAC-01',
+                facility_code: 'MGH',
+                facility_name: 'Metro General Hospital',
+                total_items: 34,
+                stockout_safe_count: 29,
+                stockout_health_pct: 85.3,
+                expiry_safe_count: 31,
+                expiry_health_pct: 91.2,
+                overall_safe_count: 27,
+                overall_safety_pct: 79.4,
+                wastage_risk_inr: 8400,
+                risk_medicines: [
+                  {
+                    medicine_id: 'MED-03',
+                    medicine_name: 'Oxytocin',
+                    strength: '10 IU/mL',
+                    risk_level: 'Critical',
+                    stock_status: 'Critical',
+                    days_until_stockout: 2.2,
+                    expiring_60d_qty: 0,
+                    unit: 'ampoules',
+                  },
+                ],
+              },
+            ],
+            consumption_trends: [{ date: '2026-12-01', historical: 100, forecast: 108 }],
+            chart_explanations: {},
+          }),
+        });
+      }
+      return mockFetchImplementation(url, opts);
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/analytics']}>
+        <SessionProvider>
+          <AppRoutes />
+        </SessionProvider>
+      </MemoryRouter>
+    );
+
+    const overviewTab = await screen.findByRole(
+      'tab',
+      { name: /Network Overview/i },
+      { timeout: 25000 }
+    );
+    expect(overviewTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Projected Shortage Relief')).toBeInTheDocument();
+    expect(screen.getByText(/Stockout Risk Distribution/i)).toBeInTheDocument();
+
+    const healthTab = screen.getByRole('tab', { name: /Facility Health & Risk Drivers/i });
+    await userEvent.click(healthTab);
+    expect(healthTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Projected Shortage Relief')).toBeInTheDocument();
+    expect(screen.getByText(/Facility Health Breakdown/i)).toBeInTheDocument();
+
+    const trendsTab = screen.getByRole('tab', { name: /Demand & Consumption Trends/i });
+    await userEvent.click(trendsTab);
+    expect(trendsTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText(/Aggregate Network Unit Index Trend/i)).toBeInTheDocument();
+  }, 30000);
+
+  it('toggles Stockout Predictions chart visibility and focuses Scenario Simulator impact', async () => {
+    window.HTMLElement.prototype.scrollIntoView = vi.fn();
+    globalThis.fetch = vi.fn((url, opts = {}) => {
+      if (url.includes('/api/stockouts')) {
+        return Promise.resolve({
+          ok: true,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({
+            horizon_days: 14,
+            total: 1,
+            page: 1,
+            total_pages: 1,
+            summary: { critical_count: 1, high_count: 0, moderate_count: 0, low_count: 0 },
+            items: [
+              {
+                facility_id: 'FAC-01',
+                facility_code: 'MGH',
+                facility_name: 'Metro General Hospital',
+                medicine_id: 'MED-03',
+                medicine_name: 'Oxytocin',
+                strength: '10 IU/mL',
+                unit: 'ampoules',
+                usable_stock: 45,
+                safety_stock: 180,
+                predicted_daily_demand: 20.5,
+                daily_demand_lower: 18.0,
+                daily_demand_upper: 23.0,
+                days_until_stockout: 2.2,
+                shortfall_units: 242,
+                risk_level: 'Critical',
+                model_used: 'ridge_regression',
+                validation_mae: 1.4,
+                recommended_action: 'Redistribute 60 ampoules',
+                chart_series: [
+                  { date: '2026-12-01', historical: 20, forecast: null },
+                  { date: '2026-12-09', historical: null, forecast: 21 },
+                ],
+              },
+            ],
+          }),
+        });
+      }
+      if (url.includes('/api/scenarios/apply') && opts.method === 'POST') {
+        return Promise.resolve({
+          ok: true,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({
+            scenario_type: 'emergency_surge',
+            before: {
+              critical_risks: 2,
+              high_risks: 3,
+              near_expiry_wastage_value: 28000,
+              pending_redistribution_proposals: 2,
+              recommended_procurement_value: 35000,
+            },
+            after: {
+              critical_risks: 5,
+              high_risks: 4,
+              near_expiry_wastage_value: 22000,
+              pending_redistribution_proposals: 3,
+              recommended_procurement_value: 62000,
+            },
+          }),
+        });
+      }
+      return mockFetchImplementation(url, opts);
+    });
+
+    const stockRender = render(
+      <MemoryRouter initialEntries={['/stockouts']}>
+        <SessionProvider>
+          <AppRoutes />
+        </SessionProvider>
+      </MemoryRouter>
+    );
+
+    const collapseBtn = await screen.findByRole(
+      'button',
+      { name: /Collapse Chart/i },
+      { timeout: 25000 }
+    );
+    expect(collapseBtn).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(collapseBtn);
+    const expandBtn = screen.getByRole('button', { name: /Show Chart/i });
+    expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
+    stockRender.unmount();
+
+    render(
+      <MemoryRouter initialEntries={['/simulator']}>
+        <SessionProvider>
+          <AppRoutes />
+        </SessionProvider>
+      </MemoryRouter>
+    );
+
+    const runBtn = await screen.findByRole('button', { name: /Run Simulation/i }, { timeout: 25000 });
+    await userEvent.click(runBtn);
+    await waitFor(() => {
+      const impactSection = document.getElementById('simulation-impact');
+      expect(impactSection).toBeInTheDocument();
+      expect(document.activeElement).toBe(impactSection);
+    });
   }, 30000);
 });

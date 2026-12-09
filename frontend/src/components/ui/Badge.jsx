@@ -98,6 +98,26 @@ const STYLE_MAP = {
     Icon: XCircle,
     text: 'Cancelled',
   },
+  confirmed: {
+    cls: 'bg-emerald-50 text-[#047857] border-emerald-200',
+    Icon: CheckCircle2,
+    text: 'Confirmed',
+  },
+  delayed: {
+    cls: 'bg-red-50 text-[#B91C1C] border-red-200',
+    Icon: AlertTriangle,
+    text: 'Delayed',
+  },
+  delivered: {
+    cls: 'bg-teal-50 text-[#0F766E] border-teal-200',
+    Icon: PackageCheck,
+    text: 'Delivered',
+  },
+  recommended: {
+    cls: 'bg-blue-50 text-[#1D4ED8] border-blue-200',
+    Icon: Clock,
+    text: 'Recommended',
+  },
 };
 
 export function StatusBadge({ status, className }) {

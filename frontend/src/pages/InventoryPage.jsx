@@ -471,7 +471,7 @@ export function InventoryPage() {
                             <button
                               type="button"
                               aria-expanded={isOpen}
-                              aria-label={`Toggle batch details for ${row.medicine_name} at ${row.facility_name}`}
+                              aria-label={`View Details — toggle batch details for ${row.medicine_name} at ${row.facility_name}`}
                               onClick={() => setExpandedRow(isOpen ? null : rowKey)}
                               className="inline-flex h-7 items-center rounded-md border border-[#0F766E] bg-white px-2 text-[11px] font-medium text-[#0F766E] transition-colors hover:bg-teal-50"
                             >
@@ -481,7 +481,7 @@ export function InventoryPage() {
                               type="button"
                               aria-haspopup="menu"
                               aria-expanded={menuOpen}
-                              aria-label={`Actions for ${row.medicine_name} at ${row.facility_name}`}
+                              aria-label={`Manage actions for ${row.medicine_name} at ${row.facility_name}`}
                               onClick={() => setOpenMenuKey(menuOpen ? null : rowKey)}
                               className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2 text-[11px] font-medium text-[#0F172A] transition-colors hover:bg-slate-50"
                             >

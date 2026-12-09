@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Play, RotateCcw } from 'lucide-react';
 import { api } from '../services/api';
@@ -99,6 +99,24 @@ export function SimulatorPage() {
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const impactSectionRef = useRef(null);
+  const shouldFocusImpactRef = useRef(false);
+
+  const focusImpactSection = () => {
+    const el = impactSectionRef.current;
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    el.focus({ preventScroll: true });
+  };
+
+  useEffect(() => {
+    if (result && shouldFocusImpactRef.current) {
+      shouldFocusImpactRef.current = false;
+      const raf = requestAnimationFrame(() => focusImpactSection());
+      return () => cancelAnimationFrame(raf);
+    }
+    return undefined;
+  }, [result]);
 
   const selectPreset = (preset) => {
     setScenarioType(preset.params.scenario_type);
@@ -126,6 +144,7 @@ export function SimulatorPage() {
         near_expiry_days_override: nearExpiryDays ? Number(nearExpiryDays) : null,
         horizon_days: Number(horizonDays),
       });
+      shouldFocusImpactRef.current = true;
       setResult(res);
       await triggerRefresh();
     } catch (err) {
@@ -363,22 +382,29 @@ export function SimulatorPage() {
             </Button>
           </div>
           {result && (
-            <a
-              href="#simulation-impact"
-              className="inline-flex items-center gap-1 rounded-md border border-[#0F766E] bg-white px-3 py-1.5 text-xs font-medium text-[#0F766E] hover:bg-teal-50"
+            <button
+              type="button"
+              onClick={focusImpactSection}
+              className="inline-flex items-center gap-1 rounded-md border border-[#0F766E] bg-white px-3 py-1.5 text-xs font-medium text-[#0F766E] hover:bg-teal-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]"
             >
               <span>View Impact</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </a>
+            </button>
           )}
         </div>
       </form>
 
       {/* Before-and-After Comparison Table */}
       {result && (
-        <section id="simulation-impact" className={`${CARD_CLS} space-y-3 p-4`}>
+        <section
+          id="simulation-impact"
+          ref={impactSectionRef}
+          tabIndex={-1}
+          aria-labelledby="simulation-impact-heading"
+          className={`${CARD_CLS} scroll-mt-4 space-y-3 p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488]`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-[#0F172A]">
+            <h2 id="simulation-impact-heading" className="text-sm font-semibold text-[#0F172A]">
               Before vs. After Simulation Impact ({result.scenario_type.replace(/_/g, ' ')})
             </h2>
             <div className="flex flex-wrap gap-2">

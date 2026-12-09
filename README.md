@@ -1,8 +1,9 @@
 # PharmIQ — Pharmaceutical Intelligence
 
-**Tagline:** *Stay stocked. Save lives.*  
-**Hackathon:** PromptWars  
-**Domain:** Healthcare Supply-Chain Intelligence  
+- **Live Demo (Render):** [https://pharmiq-2dzp.onrender.com](https://pharmiq-2dzp.onrender.com)
+- **Tagline:** *Stay stocked. Save lives.*
+- **Hackathon:** PromptWars
+- **Domain:** Healthcare Supply-Chain Intelligence
 
 > [!NOTE]
 > **Simulated Data Disclaimer:** All healthcare facilities, medicine inventories, historical consumption series, purchase orders, and transfer workflows in PharmIQ are **100% synthetic and simulated** for decision-intelligence demonstration. PharmIQ collects no real patient data, initiates no physical medicine transport, places no real supplier orders, and does not provide clinical diagnoses or dosage advice.
@@ -18,8 +19,8 @@ Healthcare facilities frequently experience unexpected shortages of essential me
 1. **Predictive Stockout Intelligence** — Compares `scikit-learn` Ridge Regression against a 14-day moving-average baseline on time-ordered historical consumption (7-, 14-, and 30-day horizons), classifying Critical/High/Moderate/Low risk, reporting whole-unit actionable shortfalls alongside decimal daily demand, and handling sparse, zero-consumption, or newly added formulations without fabricating history.
 2. **Medicine Expiry Intelligence & Complete Inventory Operations** — Applies First Expiry, First Out (FEFO) batch tracking in INR (`₹`) distinguishing near-expiry stock, statistical predicted unused stock, expired quarantined stock, donor safety floors, whole-package `floor()` redistribution eligibility (`assess_batch_redistribution_eligibility`), and explicit constraint failure reasons, alongside full CRUD operations and `Movement History` ledgers with whole-number validation for indivisible packages.
 3. **Smart Resource Redistribution** — Ranks shortage-driven and expiry-driven donor-to-recipient matches across 7 hard constraints (whole-package batch availability, >=3d shelf life, donor safety stock buffer, lane availability, cold-chain & controlled-substance handling restrictions, recipient consumption before expiry, and arrival before stockout), paired with full search/multi-filters, direct context-aware deep-linking from Expiry/Stockouts, and an atomic simulated workflow (`Proposed` → `Approved & Reserved` → `In Transit` → `Completed`).
-4. **Intelligent Procurement Planning** — Calculates whole-unit net 30-day INR purchase recommendations only after subtracting feasible redistribution transfers, factoring in supplier lead times and reliability.
-5. **AI Decision Intelligence, Guided Judge Demo & Scenario Simulator** — Combines Google Gemini function calling across 11 allowlisted read-only analytics tools (`ai_tools.py`) with a deterministic open-ended fallback engine, multi-turn conversation memory (`ai_messages`), proactive live risk insights, data-driven suggested prompts, adaptive charts/before-after impact tables, deep links to operational drawers, an interactive 7-step **Guided Demo** using the isolated Official Validation Scenario (`Facilities A/B/C` & `Medicines X/Y/Z`), and a live stress-test simulator.
+4. **Intelligent Procurement Planning** — Calculates whole-unit net 30-day INR purchase recommendations only after subtracting feasible redistribution transfers, featuring tabbed **Procurement Recommendations** and **Purchase Order Tracking** views, dynamic incoming/confirmed/delayed order summary cards (with clickable Delayed Orders filtering), and delivery-delay alerts.
+5. **AI Decision Intelligence, Explainable Analytics, Guided Demo & Scenario Simulator** — Combines Google Gemini function calling across 11 allowlisted read-only analytics tools (`ai_tools.py`) with a deterministic open-ended fallback engine, multi-turn PostgreSQL/SQLite conversation memory (`ai_messages`), proactive live risk insights, data-driven suggested prompts, tabbed **Reports & Analytics** (`Network Overview`, `Facility Health & Risk Drivers`, `Demand & Consumption Trends`), collapsible prediction charts, an interactive 7-step **Guided Demo** using the isolated Official Validation Scenario (`Facilities A/B/C` & `Medicines X/Y/Z`), and a live stress-test simulator with accessible impact focus management.
 
 ---
 
@@ -41,7 +42,7 @@ flowchart LR
 - **Backend:** Python, FastAPI, Uvicorn, Pydantic v2, scikit-learn, Pandas, NumPy
 - **Database:** Supabase PostgreSQL (`psycopg`), SQLite WAL fallback for local/offline operation
 - **AI (Google Integration):** Google Gemini API (`google-genai`) + Deterministic Supply-Chain Fallback Engine
-- **Testing & Quality:** Pytest, pytest-cov, Vitest, React Testing Library, Playwright, axe-core, Ruff, ESLint, Prettier, pip-audit, npm audit
+- **Testing & Quality:** Pytest, pytest-cov, Vitest, React Testing Library, Playwright, axe-core, Lighthouse, Ruff, ESLint, Prettier, pip-audit, npm audit
 - **Deployment:** Docker, Render, GitHub Actions
 
 ---
@@ -109,7 +110,9 @@ $env:GEMINI_MODEL = "gemini-3.5-flash-lite"
    - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are **not required** when `DATABASE_URL` is configured (PharmIQ uses direct PostgreSQL via `psycopg`, so privileged service-role keys are unnecessary).
 
 ### Primary Deployment: Render (Single Public URL via Docker)
-- **Deployment Status / Live Demo URL:** Pending deployment on Render.
+- **Official Public Deployment URL:** [https://pharmiq-2dzp.onrender.com](https://pharmiq-2dzp.onrender.com)
+- **Verification Scope:** The latest UI discoverability updates and 100/100 accessibility fixes were verified **locally against the production Vite build (`frontend/dist` + FastAPI `:8115`)** with live Supabase PostgreSQL and Gemini; the public Render URL reflects the currently deployed build until these uncommitted changes are pushed to `main` and redeployed.
+- **Verified Accessibility (Local Production Build):** **100/100 Lighthouse Accessibility** and **0 WCAG 2.1 AA axe-core violations** across all 9 routes (details in [EVALUATION.md](EVALUATION.md)).
 - **Compatibility:** Root `Dockerfile` binds `0.0.0.0:${PORT:-8080}`, serves the built React SPA and FastAPI `/api/*` under a single public origin, and includes optional container portability for other Docker hosts.
 
 1. Push the `main` branch to GitHub (`.env` and local `*.db` files are excluded via `.gitignore` and `.dockerignore`).
@@ -128,7 +131,7 @@ $env:GEMINI_MODEL = "gemini-3.5-flash-lite"
    - `DATABASE_URL=<supabase-postgresql-uri>`
    - `GEMINI_API_KEY=<your-gemini-api-key>`
    - `GEMINI_MODEL=gemini-3.5-flash-lite`
-   - `CORS_ORIGINS=https://<your-render-service>.onrender.com` *(Render's `RENDER_EXTERNAL_URL` is also auto-included)*
+   - `CORS_ORIGINS=https://pharmiq-2dzp.onrender.com` *(Render's `RENDER_EXTERNAL_URL` is also auto-included)*
 
 ---
 
